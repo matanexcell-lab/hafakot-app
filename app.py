@@ -359,6 +359,18 @@ DETAIL_DATE_EXPECTED = "תאריך שנשלח לחברת הביטוח"  # expect
 DETAIL_DATE_ACTUAL = "תאריך הפקה"                  # actual premium: month it was produced
 
 
+def detail_actual_month(vals, actual_idx, date_idx_actual, date_idx_expected, last_update_idx):
+    """Month of an actual premium in the 'פרט' tab. The production date is the rule; when a row HAS an actual
+    premium but no (valid) production date, fall back to the sent-to-insurer date, then to the last-update
+    date, so the premium is not silently dropped. Returns (month_key, used_fallback)."""
+    def at(i):
+        return vals[i] if 0 <= i < len(vals) else ""
+    mk = parse_month_key(at(date_idx_actual))
+    if mk or parse_amount(at(actual_idx)) <= 0:
+        return mk, False
+    return (parse_month_key(at(date_idx_expected)) or parse_month_key(at(last_update_idx))), True
+
+
 def build_report(sheet_type="pension"):
     """Aggregates, by month (from the 'תאריך' column) and product, the SUM of the
     numeric values (not a row count).
@@ -386,6 +398,8 @@ def build_report(sheet_type="pension"):
 
     actual_agg = {}
     potential_agg = {}
+    fallback_rows = []
+    last_upd_idx = headers.index(H_LAST_UPDATE) if H_LAST_UPDATE in headers else -1
 
     def month_of(vals, di):
         return parse_month_key(vals[di]) if 0 <= di < len(vals) else None
@@ -396,7 +410,12 @@ def build_report(sheet_type="pension"):
         if not product:
             product = "לא צוין"
 
-        mk = month_of(vals, date_idx_actual)
+        if sheet_type == "detail":
+            mk, used_fb = detail_actual_month(vals, actual_idx, date_idx_actual, date_idx_potential, last_upd_idx)
+            if used_fb and mk:
+                fallback_rows.append(r["row_number"])
+        else:
+            mk = month_of(vals, date_idx_actual)
         if mk and 0 <= actual_idx < len(vals):
             amt = parse_amount(vals[actual_idx])
             if amt:
@@ -424,6 +443,7 @@ def build_report(sheet_type="pension"):
             "actual": headers[actual_idx] if 0 <= actual_idx < len(headers) else "",
             "potential": headers[potential_idx] if 0 <= potential_idx < len(headers) else "",
         },
+        "fallback_rows": fallback_rows,
     }
 
 
@@ -1395,6 +1415,7 @@ def explain_gap(sheet_type, month, product_scope):
             if need not in headers:
                 raise RuntimeError(f"לא נמצאה עמודה בשם '{need}'")
         dai, dei = headers.index(DETAIL_DATE_ACTUAL), headers.index(DETAIL_DATE_EXPECTED)
+        lui = headers.index(H_LAST_UPDATE) if H_LAST_UPDATE in headers else -1
         unit_pl, unit_one = "הפקות", "הפקה"
     else:
         ai = headers.index(H_TRANSFER_ACTUAL) if H_TRANSFER_ACTUAL in headers else -1
@@ -1402,6 +1423,7 @@ def explain_gap(sheet_type, month, product_scope):
         if H_DATE not in headers:
             raise RuntimeError(f"לא נמצאה עמודה בשם '{H_DATE}'")
         dai = dei = headers.index(H_DATE)
+        lui = -1
         unit_pl, unit_one = "ניודים", "ניוד"
     name_i = headers.index(H_CLIENT_NAME) if H_CLIENT_NAME in headers else -1
     id_i = ID_COLUMN_INDEX
@@ -1421,7 +1443,11 @@ def explain_gap(sheet_type, month, product_scope):
         elif product_scope not in ("", "__all__") and prod != product_scope:
             continue
         e, a = parse_amount(val(vals, ei)), parse_amount(val(vals, ai))
-        em, am = parse_month_key(val(vals, dei)), parse_month_key(val(vals, dai))
+        em = parse_month_key(val(vals, dei))
+        if sheet_type == "detail":
+            am, used_fb = detail_actual_month(vals, ai, dai, dei, lui)
+        else:
+            am, used_fb = parse_month_key(val(vals, dai)), False
         in_e = e > 0 and em == month
         in_a = a > 0 and am == month
         if in_e:
@@ -1433,7 +1459,7 @@ def explain_gap(sheet_type, month, product_scope):
         item = {
             "row": r["row_number"], "name": val(vals, name_i).strip(), "id": val(vals, id_i).strip(),
             "product": prod, "expected": round(e, 2), "actual": round(a, 2),
-            "status": last_status_text(val(vals, st_i)), "other_month": "",
+            "status": last_status_text(val(vals, st_i)), "other_month": "", "no_prod_date": used_fb,
         }
         if in_e and in_a:
             item["delta"] = round(a - e, 2)
