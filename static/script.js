@@ -738,7 +738,7 @@ Line: ${e.lineno}:${e.colno}</div>`
         else if (b.key === "moved") amounts = `צפי ${fmtNum(r.expected)} · בפועל ${fmtNum(r.actual)}`;
         else if (b.key.startsWith("not_done")) amounts = `צפי ${fmtNum(r.expected)}`;
         else amounts = `בפועל ${fmtNum(r.actual)}`;
-        const extra = [r.other_month ? `ב${esc(r.other_month)}` : "", r.status ? esc(r.status) : ""].filter(Boolean).join(" · ");
+        const extra = [r.other_month ? `ב${esc(r.other_month)}` : "", r.no_prod_date ? "ללא תאריך הפקה – נספר לפי תאריך השליחה" : "", r.status ? esc(r.status) : ""].filter(Boolean).join(" · ");
         h += `<small>${who} · ${esc(r.product)} · ${amounts}${extra ? " · " + extra : ""} · שורה ${r.row}</small>`;
       });
       if (b.more) h += `<small>ועוד ${b.more}…</small>`;
@@ -826,6 +826,10 @@ Line: ${e.lineno}:${e.colno}</div>`
     }));
     if (monthItems.length > 1 || (monthItems.length === 1 && !single)) {
       html += `<div class="rp-card" id="rp-months"><div class="rp-title">לפי חודשים${yearOf ? " · " + yearOf : ""}</div>${rowsTable(monthItems, names, true)}</div>`;
+    }
+    const fb = (reportData && reportData.fallback_rows) || [];
+    if (fb.length) {
+      html += `<div class="dl-note">⚠ ${fb.length} שורות עם פרמיה בפועל אך בלי "תאריך הפקה" נספרו לפי תאריך השליחה לחברה (שורות: ${fb.slice(0, 12).join(", ")}${fb.length > 12 ? "…" : ""}). כדאי להשלים להן תאריך הפקה.</div>`;
     }
     html += `<div class="dl-note">פער מסומן באדום כשהוא עולה על 20% מהצפי. לחיצה על "למה יש פער?" מסבירה לפי השורות בגיליון.</div>`;
     reportDash.innerHTML = html;
