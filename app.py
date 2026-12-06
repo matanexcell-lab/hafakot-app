@@ -659,6 +659,26 @@ def _dmy(text):
     return int(m.group(3)) * 10000 + int(m.group(2)) * 100 + int(m.group(1)) if m else 0
 
 
+def _req_ord(text):
+    """Request date in any of the forms the report shows ('05/10/2026', Sheets serial '46243', ISO) -> sortable int, 0 if none."""
+    t = (text or "").strip()
+    if re.match(r"^\d{5}(\.\d+)?$", t):
+        d = datetime.date(1899, 12, 30) + datetime.timedelta(days=int(float(t)))
+        return d.year * 10000 + d.month * 100 + d.day
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", t)
+    if m:
+        return int(m.group(1)) * 10000 + int(m.group(2)) * 100 + int(m.group(3))
+    m = re.match(r"^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})", t)
+    if not m:
+        return 0
+    d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if y < 100:
+        y += 2000
+    if mo > 12 and 1 <= d <= 12:
+        d, mo = mo, d
+    return y * 10000 + mo * 100 + d if 1 <= mo <= 12 else 0
+
+
 def fund_key(fund):
     """'033-639-000445743-933-0' (a self-employed deposit track) -> '445743933' + '0': the
     account part, shared by all the tracks of one fund. Short numbers: digits only."""
@@ -870,6 +890,20 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
                 stats["id_not_in_report"] += 1
             continue
 
+        # several transfer REQUESTS for the same account (e.g. an old rejected/expired one and a new one in
+        # process): the newest request (by "תאריך בקשה") is the live one
+        req_note = ""
+        if base["has_fund"] and len(found) > 1:
+            ords = [_req_ord(f[0].get("request_date")) for f in found]
+            if all(ords) and len(set(ords)) > 1:
+                latest = max(ords)
+                keep = [f for f, o in zip(found, ords) if o == latest]
+                older = sorted({(f[0].get("transfer_status") or f[0].get("join_status") or "").split(" - ")[0][:40]
+                                for f, o in zip(found, ords) if o != latest} - {""})
+                d = latest
+                req_note = (f"בדוח כמה בקשות ניוד לאותו חשבון – נבחרה הבקשה האחרונה (מתאריך {d % 100:02d}/{d // 100 % 100:02d}/{d // 10000})"
+                            + (": בבקשה ישנה יותר – " + " / ".join(older) if older else ""))
+                found = keep
         if not base["has_fund"]:
             pick_note = ""
             if len({f[2] for f in found}) > 1 and all(_dmy(f[0].get("event_date")) for f in found):
@@ -1001,6 +1035,10 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
             level, note = "skip", "הסטטוס הזה כבר רשום אחרון בהיסטוריה – לא יתווסף שוב"
             kind = ""
 
+        if req_note:
+            note = req_note + (" · " + note if note else "")
+            if level == "ok":
+                level = "warn"
         base.update(level=level, kind=kind, text=text, amount=amount, note=note, report=report_view)
         items.append(base)
 
