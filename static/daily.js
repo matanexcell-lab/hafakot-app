@@ -52,6 +52,7 @@
         transfer_status: "סטטוס הליך ניוד",
         reject_desc: "הערות",
         expected_date: "תאריך יעד לביצוע ההעברה",
+        request_date: "תאריך בקשה",
       },
       required: ["id", "transfer_status"],
       headerKeys: ["id", "transfer_status"],
@@ -564,6 +565,7 @@
         reject_desc: get("reject_desc"), reject_detail: get("reject_detail"),
         request_type: get("request_type"), product: get("product"), deposit_date: get("deposit_date"),
         expected_date: fmtDate(get("expected_date")),
+        request_date: fmtDate(get("request_date")),
       });
     }
     if (!rows.length) throw new Error("לא נמצאו שורות נתונים מתחת לשורת הכותרות");
