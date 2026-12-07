@@ -619,7 +619,13 @@ def norm_product(s):
     """'הצטרפות לקרן השתלמות עם ניוד' / 'קרן השתלמות' -> 'קרןהשתלמות'"""
     t = re.sub(r"הצטרפות|עם ניוד|מיטב", " ", s or "").strip()
     t = norm_acc(t)
-    return t[1:] if t.startswith("ל") and len(t) > 3 else t
+    t = t[1:] if t.startswith("ל") and len(t) > 3 else t
+    # "קרן פנסיה" (site) and "פנסיה" (report) are the same product; likewise "קרן השתלמות"
+    if "פנסיה" in t:
+        return "פנסיה"
+    if "השתלמות" in t:
+        return "קרןהשתלמות"
+    return t
 
 
 PRODUCT_KEYWORDS = ("קרןהשתלמות", "קופתגמל", "פנסיה")
