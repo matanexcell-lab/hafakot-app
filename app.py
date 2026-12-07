@@ -528,6 +528,9 @@ def pilot_lock():
 
 DONE_TEXT = "ניוד בוצע לפי דוח יומי ממוכן"
 DEVIATION_TEXT = "בוצע ניוד אבל יש סטייה של יותר מ15%, יש לבדוק מדוע"
+# ניוד מקרן פנסיה לקופת גמל: הגמל לא מקבלת יותר ממעסיק אחד, ולכן נפתחות כמה קופות גמל
+# ובדוח מופיעות כמה העברות. מסכמים אותן לסכום אחד בניוד בפועל, עם הסטטוס הזה.
+SPLIT_TEXT = "ניוד בוצע ופוצל לכמה קופות גמל"
 DEVIATION_LIMIT = 0.15
 MIN_COMMON = 5  # a shared sequence of this many characters is enough to match accounts
 
@@ -1009,6 +1012,12 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
             if shared:
                 level, kind, text, amount = "review", "", "", 0
                 note = "שורת דוח אחת מתאימה ליותר משורה אחת באתר – לא ניתן לשייך סכום. לבדיקה ידנית"
+            elif len(done) > 1 and product_kind(base["product"]) == "קופתגמל":
+                # ניוד אחד שפוצל לכמה קופות גמל: סכום אחד, סטטוס מיוחד
+                if text != DEVIATION_TEXT:
+                    text = SPLIT_TEXT
+                note = (f"ניוד אחד שפוצל ל-{len(done)} קופות גמל: "
+                        + " + ".join(fmt_amount(f[3]) for f in done) + f" = {fmt_amount(amount)}")
             elif len(done) > 1:
                 level = "warn"
                 note = f"סכום של {len(done)} שורות בדוח עם אותו חשבון: " + " + ".join(
@@ -1087,6 +1096,9 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
             reason = "מחוץ לרשימת הפיילוט"
         elif rid in skip_why:
             reason = " · ".join(skip_why[rid])
+            if all(("כבר יש ניוד בפועל" in w) or ("צבועה" in w) for w in skip_why[rid]):
+                reason = ("לא עודכן כלום: כל השורות של הלקוח באתר כבר סגורות (יש בהן ניוד בפועל או שהן צבועות). "
+                          "אם הניוד בדוח הוא ניוד חדש, צריך לפתוח לו שורה באתר · " + reason)
         elif rid not in site_ids:
             reason = "ת.ז לא קיימת בגיליון באתר"
         else:
