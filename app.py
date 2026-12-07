@@ -880,6 +880,12 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
                 items.append(base)
                 continue
         if not found:
+            if rid in by_id and not base["has_fund"] and all(
+                    norm_acc(x.get("acc", "")) and not _is_join_rep(x) for x in by_id[rid]):
+                # the report holds only TRANSFER rows (with an account) for this ID – they belong to other site
+                # rows (e.g. a pension with transfer), not to this join-only row: nothing to report here
+                stats["other_transfer_only"] = stats.get("other_transfer_only", 0) + 1
+                continue
             if rid in by_id:
                 base.update(level="nomatch", kind="", text="", amount=0,
                             note="ת.ז קיימת בדוח אבל אף מספר חשבון לא תאם" if base["has_fund"]
