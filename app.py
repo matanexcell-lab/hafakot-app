@@ -832,7 +832,17 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
             if len(loose_reps) > 1:  # several similar accounts: keep the closest one(s)
                 top = max(_common(fund, rep.get("acc", "")) for rep in loose_reps)
                 loose_reps = [rep for rep in loose_reps if _common(fund, rep.get("acc", "")) == top]
+        # a "with transfer" row whose account is not in the report, but the report has the JOIN (opened fund)
+        # for the same product: the join status applies (the transfer itself is not in the report yet)
+        join_fallback = []
+        if fund and not exact_reps and not loose_reps and product_is_known(site_prod):
+            join_fallback = [rep for rep in by_id.get(rid, []) if _is_join_rep(rep)
+                             and norm_product(rep.get("product", "")) == site_prod]
         for rep in by_id.get(rid, []):
+            if fund and join_fallback:
+                if rep in join_fallback:
+                    found.append((rep, "join", classify_join_row(rep, cfg), 0))
+                continue
             if fund:
                 if exact_reps:
                     if rep not in exact_reps:
@@ -910,7 +920,7 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
                 req_note = (f"בדוח כמה בקשות ניוד לאותו חשבון – נבחרה הבקשה האחרונה (מתאריך {d % 100:02d}/{d // 100 % 100:02d}/{d // 10000})"
                             + (": בבקשה ישנה יותר – " + " / ".join(older) if older else ""))
                 found = keep
-        if not base["has_fund"]:
+        if not base["has_fund"] or all(f[1] == "join" for f in found):
             pick_note = ""
             if len({f[2] for f in found}) > 1 and all(_dmy(f[0].get("event_date")) for f in found):
                 # conflicting statuses: the LATEST one in the report wins
