@@ -836,8 +836,10 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
         # for the same product: the join status applies (the transfer itself is not in the report yet)
         join_fallback = []
         if fund and not exact_reps and not loose_reps and product_is_known(site_prod):
-            join_fallback = [rep for rep in by_id.get(rid, []) if _is_join_rep(rep)
-                             and norm_product(rep.get("product", "")) == site_prod]
+            join_fallback = [rep for rep in by_id.get(rid, [])
+                             if (_is_join_rep(rep) or (not re.search(r"\d", rep.get("acc", "") or "")
+                                                       and (rep.get("join_status") or "").strip()))
+                             and norm_product(rep.get("product", "")) in (site_prod, "")]
         for rep in by_id.get(rid, []):
             if fund and join_fallback:
                 if rep in join_fallback:
@@ -898,7 +900,8 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
                 continue
             if rid in by_id:
                 base.update(level="nomatch", kind="", text="", amount=0,
-                            note="ת.ז קיימת בדוח אבל אף מספר חשבון לא תאם" if base["has_fund"]
+                            note=("ת.ז קיימת בדוח אבל אף מספר חשבון לא תאם · בדוח: " + " | ".join(
+                                f"סוג בקשה '{x.get('request_type', '')}', מוצר '{x.get('product', '')}'" for x in by_id[rid][:3])) if base["has_fund"]
                             else "אין מספר קופה מעבירה (הצטרפות בלבד), ובדוח אין הצטרפות עם אותו סוג מוצר",
                             report=[_rep_view(x) for x in by_id[rid]])
                 items.append(base)
