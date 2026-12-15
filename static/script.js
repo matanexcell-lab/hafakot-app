@@ -747,12 +747,12 @@ Line: ${e.lineno}:${e.colno}</div>`
     return h + "</ul>";
   }
 
-  async function loadWhy(container, month, product) {
+  async function loadWhy(container, month, product, company) {
     container.innerHTML = "טוען הסבר…";
     try {
       const res = await fetch("/api/report/explain", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sheet_type: reportSheetType, month, product: scopeParam(product) }),
+        body: JSON.stringify({ sheet_type: reportSheetType, month, product: scopeParam(product), company: company || "" }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "שגיאה");
@@ -780,7 +780,7 @@ Line: ${e.lineno}:${e.colno}</div>`
         const row = btn.closest(".rp-row");
         const it = items[Number(btn.dataset.i)];
         let box = row.querySelector(".rp-why");
-        if (!box) { box = document.createElement("div"); box.className = "rp-why"; row.appendChild(box); loadWhy(box, it.month, it.product); }
+        if (!box) { box = document.createElement("div"); box.className = "rp-why"; row.appendChild(box); loadWhy(box, it.month, it.product, it.company); }
         else box.hidden = !box.hidden;
       });
     });
@@ -833,9 +833,9 @@ Line: ${e.lineno}:${e.colno}</div>`
       const inScope = product === REPORT_ALL_PRODUCTS || (product === REPORT_PRODUCT_GROUP_VALUE ? REPORT_PRODUCT_GROUP_ITEMS.includes(p) : p === product);
       if (inScope) Object.keys(en.companies[p]).forEach((c) => coKeys.add(c));
     })));
-    const coItems = [...coKeys].sort().map((c) => ({ label: c, e: coSum(entriesForPeriod(month, "potential"), c), a: coSum(entriesForPeriod(month, "actual"), c), month: "", product }))
+    const coItems = [...coKeys].sort().map((c) => ({ label: c, e: coSum(entriesForPeriod(month, "potential"), c), a: coSum(entriesForPeriod(month, "actual"), c), month: month === "all" ? "all" : month.startsWith("year:") ? month.slice(5) : month, product, company: c }))
       .filter((it) => it.e || it.a);
-    if (coItems.length) html += `<div class="rp-card" id="rp-comp"><div class="rp-title">לפי חברה · ${esc(periodLabel(month))}</div>${rowsTable(coItems, names, false)}</div>`;
+    if (coItems.length) html += `<div class="rp-card" id="rp-comp"><div class="rp-title">לפי חברה · ${esc(periodLabel(month))}</div>${rowsTable(coItems, names, true)}</div>`;
 
     // לפי חודשים (בשנה / בכל התקופה)
     const monthSet = new Set();
@@ -858,6 +858,7 @@ Line: ${e.lineno}:${e.colno}</div>`
     if (mainWhy) loadWhy(mainWhy, month, product);
     const prodBox = document.getElementById("rp-prod"); if (prodBox) wireWhy(prodBox, prodItems);
     const monBox = document.getElementById("rp-months"); if (monBox) wireWhy(monBox, monthItems);
+    const compBox = document.getElementById("rp-comp"); if (compBox) wireWhy(compBox, coItems);
   }
 
   function openCreateModal(headers) {
