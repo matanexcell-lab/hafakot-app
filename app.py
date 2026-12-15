@@ -1479,7 +1479,7 @@ def month_label(key):
         return key or "ללא תאריך"
 
 
-def explain_gap(sheet_type, month, product_scope):
+def explain_gap(sheet_type, month, product_scope, company=""):
     """Explains, row by row, why the actual total of a month differs from the expected one.
     Every row falls into exactly one bucket, and the buckets' signed amounts add up to (actual - expected):
       both      expected and actual in this month, different amounts   -> (a - e)
@@ -1511,6 +1511,18 @@ def explain_gap(sheet_type, month, product_scope):
     def val(vals, i):
         return vals[i] if 0 <= i < len(vals) else ""
 
+    ci = headers.index(H_COMPANY) if H_COMPANY in headers else -1
+
+    def in_period(mk):
+        """month = 'YYYY-MM' (one month), 'YYYY' (a whole year) or 'all'"""
+        if not mk:
+            return False
+        if month == "all":
+            return True
+        if re.fullmatch(r"\d{4}", month):
+            return mk.startswith(month + "-")
+        return mk == month
+
     buckets = {k: [] for k in ("both", "not_done_red", "not_done_open", "moved", "extra_none", "extra_other")}
     exp_total = act_total = 0.0
     for r in rows:
@@ -1521,14 +1533,17 @@ def explain_gap(sheet_type, month, product_scope):
                 continue
         elif product_scope not in ("", "__all__") and prod != product_scope:
             continue
+        if company:
+            if (val(vals, ci).strip() or "לא צוינה חברה") != company:
+                continue
         e, a = parse_amount(val(vals, ei)), parse_amount(val(vals, ai))
         em = parse_month_key(val(vals, dei))
         if sheet_type == "detail":
             am, used_fb = detail_actual_month(vals, ai, dai, dei, lui)
         else:
             am, used_fb = parse_month_key(val(vals, dai)), False
-        in_e = e > 0 and em == month
-        in_a = a > 0 and am == month
+        in_e = e > 0 and in_period(em)
+        in_a = a > 0 and in_period(am)
         if in_e:
             exp_total += e
         if in_a:
@@ -1581,7 +1596,7 @@ def explain_gap(sheet_type, month, product_scope):
     out.sort(key=lambda b: abs(b["amount"]), reverse=True)
     gap = act_total - exp_total
     return {
-        "month": month, "month_label": month_label(month), "expected": round(exp_total, 2), "actual": round(act_total, 2),
+        "month": month, "month_label": (month_label(month) if re.fullmatch(r"\d{4}-\d{2}", month) else ("כל התקופה" if month == "all" else "שנת " + month)), "expected": round(exp_total, 2), "actual": round(act_total, 2),
         "gap": round(gap, 2), "gap_pct": round(gap / exp_total * 100, 1) if exp_total else None,
         "buckets": out, "unit": unit_pl,
     }
@@ -1593,10 +1608,10 @@ def api_report_explain():
     body = request.get_json(silent=True) or {}
     sheet_type = body.get("sheet_type", "pension")
     month = (body.get("month") or "").strip()
-    if sheet_type not in SHEET_NAMES or not re.match(r"^\d{4}-\d{2}$", month):
+    if sheet_type not in SHEET_NAMES or not re.match(r"^(\d{4}(-\d{2})?|all)$", month):
         return jsonify({"error": "נתונים לא תקינים"}), 400
     try:
-        return jsonify(explain_gap(sheet_type, month, (body.get("product") or "").strip()))
+        return jsonify(explain_gap(sheet_type, month, (body.get("product") or "").strip(), (body.get("company") or "").strip()))
     except RuntimeError as e:
         return jsonify({"error": str(e)}), 500
 
