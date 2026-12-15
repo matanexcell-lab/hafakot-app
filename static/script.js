@@ -276,7 +276,11 @@ Line: ${e.lineno}:${e.colno}</div>`
     tzInput.hidden = kind !== "text";
     companySearchSelect.hidden = kind !== "company";
     productSearchSelect.hidden = kind !== "product";
-    productMonthSelect.hidden = kind !== "product";
+    productMonthSelect.hidden = kind !== "product" && kind !== "company";
+    // search by product requires a month; search by company: the month is optional
+    if (productMonthSelect.options.length) {
+      productMonthSelect.options[0].textContent = kind === "company" ? "כל החודשים" : "בחר חודש…";
+    }
   }
 
   searchByGroup.addEventListener("click", (e) => {
@@ -290,6 +294,7 @@ Line: ${e.lineno}:${e.colno}</div>`
     if (state.searchBy === "company") {
       showSearchWidget("company");
       companySearchSelect.value = "";
+      productMonthSelect.value = "";
     } else if (state.searchBy === "product") {
       showSearchWidget("product");
       productSearchSelect.value = "";
@@ -351,6 +356,8 @@ Line: ${e.lineno}:${e.colno}</div>`
         showToast("יש לבחור גם חודש", true);
         return;
       }
+    } else if (state.searchBy === "company") {
+      month = productMonthSelect.value.trim(); // optional
     }
     state.mode = mode;
     setLoading(true);
