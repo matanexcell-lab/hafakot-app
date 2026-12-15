@@ -398,6 +398,9 @@ def build_report(sheet_type="pension"):
 
     actual_agg = {}
     potential_agg = {}
+    actual_co = {}     # month -> product -> company -> sum
+    potential_co = {}
+    company_idx = headers.index(H_COMPANY) if H_COMPANY in headers else -1
     fallback_rows = []
     last_upd_idx = headers.index(H_LAST_UPDATE) if H_LAST_UPDATE in headers else -1
 
@@ -409,6 +412,8 @@ def build_report(sheet_type="pension"):
         product = vals[product_idx].strip() if 0 <= product_idx < len(vals) else ""
         if not product:
             product = "לא צוין"
+        company = vals[company_idx].strip() if 0 <= company_idx < len(vals) else ""
+        company = company or "לא צוינה חברה"
 
         if sheet_type == "detail":
             mk, used_fb = detail_actual_month(vals, actual_idx, date_idx_actual, date_idx_potential, last_upd_idx)
@@ -421,24 +426,29 @@ def build_report(sheet_type="pension"):
             if amt:
                 actual_agg.setdefault(mk, {}).setdefault(product, 0)
                 actual_agg[mk][product] += amt
+                d = actual_co.setdefault(mk, {}).setdefault(product, {})
+                d[company] = d.get(company, 0) + amt
         mk = month_of(vals, date_idx_potential)
         if mk and 0 <= potential_idx < len(vals):
             amt = parse_amount(vals[potential_idx])
             if amt:
                 potential_agg.setdefault(mk, {}).setdefault(product, 0)
                 potential_agg[mk][product] += amt
+                d = potential_co.setdefault(mk, {}).setdefault(product, {})
+                d[company] = d.get(company, 0) + amt
 
-    def to_list(agg):
+    def to_list(agg, co):
         result = []
         for month_key in sorted(agg.keys(), reverse=True):
             products = agg[month_key]
             total = sum(products.values())
-            result.append({"month": month_key, "products": products, "total": total})
+            result.append({"month": month_key, "products": products, "total": total,
+                           "companies": co.get(month_key, {})})
         return result
 
     return {
-        "actual": to_list(actual_agg),
-        "potential": to_list(potential_agg),
+        "actual": to_list(actual_agg, actual_co),
+        "potential": to_list(potential_agg, potential_co),
         "columns": {
             "actual": headers[actual_idx] if 0 <= actual_idx < len(headers) else "",
             "potential": headers[potential_idx] if 0 <= potential_idx < len(headers) else "",
