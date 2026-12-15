@@ -460,6 +460,7 @@ DAILY_COMPANIES = {
         "site_company": "מיטב",  # substring that must appear in the site's 'חברה' column
         "pending_statuses": ["ממתין להפקדה ראשונה", "בתהליך קליטת סדין", "ממתין להעברת כספים"],
         "expected_date_statuses": ["ממתין להעברת כספים"],   # only these get ", ניוד צפוי ב-<date>"
+        "unknown_with_expected_date": True,   # any other status that comes with an expected date is written with it
         "reject_word": "דחייה",
         "joined_word": "הקופה נפתחה",
         "joined_deposit_text": "הקופה נפתחה ובוצעה הפקדה ראשונה",
@@ -528,9 +529,6 @@ def pilot_lock():
 
 DONE_TEXT = "ניוד בוצע לפי דוח יומי ממוכן"
 DEVIATION_TEXT = "בוצע ניוד אבל יש סטייה של יותר מ15%, יש לבדוק מדוע"
-# ניוד מקרן פנסיה לקופת גמל: הגמל לא מקבלת יותר ממעסיק אחד, ולכן נפתחות כמה קופות גמל
-# ובדוח מופיעות כמה העברות. מסכמים אותן לסכום אחד בניוד בפועל, עם הסטטוס הזה.
-SPLIT_TEXT = "ניוד בוצע ופוצל לכמה קופות גמל"
 DEVIATION_LIMIT = 0.15
 MIN_COMMON = 5  # a shared sequence of this many characters is enough to match accounts
 
@@ -607,6 +605,11 @@ def classify_report_row(r, cfg):
         if detail and desc == "אחר":
             text += " - " + detail
         return "reject", text, 0
+    # a status we do not know, but the report gives an expected transfer date => the transfer is in process:
+    # write the report's own status together with the expected date
+    exp = (r.get("expected_date") or "").strip()
+    if cfg.get("unknown_with_expected_date") and transfer_status and exp and re.search(r"\d", exp):
+        return "pending", transfer_status + ", ניוד צפוי ב-" + exp, 0
     return "none", "", 0
 
 
@@ -1012,12 +1015,6 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
             if shared:
                 level, kind, text, amount = "review", "", "", 0
                 note = "שורת דוח אחת מתאימה ליותר משורה אחת באתר – לא ניתן לשייך סכום. לבדיקה ידנית"
-            elif len(done) > 1 and product_kind(base["product"]) == "קופתגמל":
-                # ניוד אחד שפוצל לכמה קופות גמל: סכום אחד, סטטוס מיוחד
-                if text != DEVIATION_TEXT:
-                    text = SPLIT_TEXT
-                note = (f"ניוד אחד שפוצל ל-{len(done)} קופות גמל: "
-                        + " + ".join(fmt_amount(f[3]) for f in done) + f" = {fmt_amount(amount)}")
             elif len(done) > 1:
                 level = "warn"
                 note = f"סכום של {len(done)} שורות בדוח עם אותו חשבון: " + " + ".join(
@@ -1096,9 +1093,6 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
             reason = "מחוץ לרשימת הפיילוט"
         elif rid in skip_why:
             reason = " · ".join(skip_why[rid])
-            if all(("כבר יש ניוד בפועל" in w) or ("צבועה" in w) for w in skip_why[rid]):
-                reason = ("לא עודכן כלום: כל השורות של הלקוח באתר כבר סגורות (יש בהן ניוד בפועל או שהן צבועות). "
-                          "אם הניוד בדוח הוא ניוד חדש, צריך לפתוח לו שורה באתר · " + reason)
         elif rid not in site_ids:
             reason = "ת.ז לא קיימת בגיליון באתר"
         else:
