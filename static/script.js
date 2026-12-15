@@ -817,6 +817,26 @@ Line: ${e.lineno}:${e.colno}</div>`
       if (prodItems.length) html += `<div class="rp-card" id="rp-prod"><div class="rp-title">לפי מוצר · ${esc(periodLabel(month))}</div>${rowsTable(prodItems, names, single)}</div>`;
     }
 
+    // לפי חברה
+    const coKeys = new Set();
+    const coSum = (entries, c) => {
+      let t = 0;
+      entries.forEach((en) => {
+        Object.keys(en.companies || {}).forEach((p) => {
+          const inScope = product === REPORT_ALL_PRODUCTS || (product === REPORT_PRODUCT_GROUP_VALUE ? REPORT_PRODUCT_GROUP_ITEMS.includes(p) : p === product);
+          if (inScope) t += (en.companies[p][c] || 0);
+        });
+      });
+      return t;
+    };
+    ["potential", "actual"].forEach((k) => entriesForPeriod(month, k).forEach((en) => Object.keys(en.companies || {}).forEach((p) => {
+      const inScope = product === REPORT_ALL_PRODUCTS || (product === REPORT_PRODUCT_GROUP_VALUE ? REPORT_PRODUCT_GROUP_ITEMS.includes(p) : p === product);
+      if (inScope) Object.keys(en.companies[p]).forEach((c) => coKeys.add(c));
+    })));
+    const coItems = [...coKeys].sort().map((c) => ({ label: c, e: coSum(entriesForPeriod(month, "potential"), c), a: coSum(entriesForPeriod(month, "actual"), c), month: "", product }))
+      .filter((it) => it.e || it.a);
+    if (coItems.length) html += `<div class="rp-card" id="rp-comp"><div class="rp-title">לפי חברה · ${esc(periodLabel(month))}</div>${rowsTable(coItems, names, false)}</div>`;
+
     // לפי חודשים (בשנה / בכל התקופה)
     const monthSet = new Set();
     const yearOf = single ? month.slice(0, 4) : (month.startsWith("year:") ? month.slice(5) : "");
