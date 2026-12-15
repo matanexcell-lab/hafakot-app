@@ -125,6 +125,9 @@ Line: ${e.lineno}:${e.colno}</div>`
   const reportsSegmentGroup = document.getElementById("reports-segment-group");
   const reportProductSelect = document.getElementById("report-product-select");
   const reportMonthSelect = document.getElementById("report-month-select");
+  const reportCompanySelect = document.getElementById("report-company-select");
+  const ALL_COMPANIES = "__all__";
+  const selCompany = () => (reportCompanySelect && reportCompanySelect.value) || ALL_COMPANIES;
   const reportResultNumber = document.getElementById("report-result-number");
   const reportResultLabel = document.getElementById("report-result-label");
   const toast = document.getElementById("toast");
@@ -623,6 +626,7 @@ Line: ${e.lineno}:${e.colno}</div>`
 
   reportProductSelect.addEventListener("change", updateReportResult);
   reportMonthSelect.addEventListener("change", updateReportResult);
+  if (reportCompanySelect) reportCompanySelect.addEventListener("change", updateReportResult);
 
   function populateReportSelectors() {
     // Products: fixed pension product list, so the dropdown is always complete
@@ -668,6 +672,18 @@ Line: ${e.lineno}:${e.colno}</div>`
     reportMonthSelect.innerHTML = periodOptions.join("");
     const validValues = [...months, "all", ...years.map((y) => `year:${y}`)];
     if (validValues.includes(prevMonth)) reportMonthSelect.value = prevMonth;
+
+    // Companies: every company that appears in the data
+    if (reportCompanySelect) {
+      const prevCo = reportCompanySelect.value;
+      const cos = new Set();
+      ["potential", "actual"].forEach((k) => ((reportData && reportData[k]) || []).forEach((e) =>
+        Object.values(e.companies || {}).forEach((m) => Object.keys(m).forEach((c) => cos.add(c)))));
+      const list = [...cos].sort();
+      reportCompanySelect.innerHTML = `<option value="${ALL_COMPANIES}">כל החברות</option>` +
+        list.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      if (prevCo && list.includes(prevCo)) reportCompanySelect.value = prevCo;
+    }
   }
 
   function periodLabel(value) {
@@ -685,6 +701,16 @@ Line: ${e.lineno}:${e.colno}</div>`
 
   function sumFor(entries, product) {
     let sum = 0;
+    const co = selCompany();
+    if (co !== ALL_COMPANIES) {
+      entries.forEach((en) => {
+        Object.keys(en.companies || {}).forEach((p) => {
+          const inScope = product === REPORT_ALL_PRODUCTS || (product === REPORT_PRODUCT_GROUP_VALUE ? REPORT_PRODUCT_GROUP_ITEMS.includes(p) : p === product);
+          if (inScope) sum += (en.companies[p][co] || 0);
+        });
+      });
+      return sum;
+    }
     entries.forEach((en) => {
       if (product === REPORT_ALL_PRODUCTS) {
         sum += Object.values(en.products).reduce((a, b) => a + b, 0);
@@ -752,7 +778,7 @@ Line: ${e.lineno}:${e.colno}</div>`
     try {
       const res = await fetch("/api/report/explain", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sheet_type: reportSheetType, month, product: scopeParam(product), company: company || "" }),
+        body: JSON.stringify({ sheet_type: reportSheetType, month, product: scopeParam(product), company: company || (selCompany() === ALL_COMPANIES ? "" : selCompany()) }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "שגיאה");
@@ -802,7 +828,7 @@ Line: ${e.lineno}:${e.colno}</div>`
     const E = sumFor(entriesForPeriod(month, "potential"), product);
     const A = sumFor(entriesForPeriod(month, "actual"), product);
     const single = /^\d{4}-\d{2}$/.test(month);
-    let html = `<div class="rp-card"><div class="rp-title">${esc(periodLabel(month))} · ${esc(productLabel)}</div>${triple(E, A, names)}`;
+    let html = `<div class="rp-card"><div class="rp-title">${esc(periodLabel(month))} · ${esc(productLabel)}${selCompany() !== ALL_COMPANIES ? " · " + esc(selCompany()) : ""}</div>${triple(E, A, names)}`;
     html += single && gapInfo(E, A).flagged && (E || A) ? `<div class="rp-why" id="rp-main-why" style="margin-top:10px"></div>` : "";
     html += `</div>`;
 
@@ -814,6 +840,7 @@ Line: ${e.lineno}:${e.colno}</div>`
       [...keys].filter((p) => product === REPORT_ALL_PRODUCTS || REPORT_PRODUCT_GROUP_ITEMS.includes(p)).sort().forEach((p) => {
         prodItems.push({ label: p, e: sumFor(entriesForPeriod(month, "potential"), p), a: sumFor(entriesForPeriod(month, "actual"), p), month: single ? month : "", product: p });
       });
+      if (selCompany() !== ALL_COMPANIES) { for (let i = prodItems.length - 1; i >= 0; i--) if (!prodItems[i].e && !prodItems[i].a) prodItems.splice(i, 1); }
       if (prodItems.length) html += `<div class="rp-card" id="rp-prod"><div class="rp-title">לפי מוצר · ${esc(periodLabel(month))}</div>${rowsTable(prodItems, names, single)}</div>`;
     }
 
@@ -835,7 +862,7 @@ Line: ${e.lineno}:${e.colno}</div>`
     })));
     const coItems = [...coKeys].sort().map((c) => ({ label: c, e: coSum(entriesForPeriod(month, "potential"), c), a: coSum(entriesForPeriod(month, "actual"), c), month: month === "all" ? "all" : month.startsWith("year:") ? month.slice(5) : month, product, company: c }))
       .filter((it) => it.e || it.a);
-    if (coItems.length) html += `<div class="rp-card" id="rp-comp"><div class="rp-title">לפי חברה · ${esc(periodLabel(month))}</div>${rowsTable(coItems, names, true)}</div>`;
+    if (coItems.length && selCompany() === ALL_COMPANIES) html += `<div class="rp-card" id="rp-comp"><div class="rp-title">לפי חברה · ${esc(periodLabel(month))}</div>${rowsTable(coItems, names, true)}</div>`;
 
     // לפי חודשים (בשנה / בכל התקופה)
     const monthSet = new Set();
