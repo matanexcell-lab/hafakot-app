@@ -87,6 +87,7 @@ Line: ${e.lineno}:${e.colno}</div>`
     tz: { label: "תעודת זהות לקוח", placeholder: "לדוגמה: 123456789", numeric: true },
     name: { label: "שם לקוח", placeholder: "לדוגמה: ישראל ישראלי", numeric: false },
     company: { label: "שם חברה", placeholder: "לדוגמה: הראל", numeric: false },
+    agent: { label: "סוכן מטפל", placeholder: "", numeric: false },
     product: { label: "סוג הצעה / מוצר", placeholder: "", numeric: false },
   };
 
@@ -100,6 +101,7 @@ Line: ${e.lineno}:${e.colno}</div>`
 
   const tzInput = document.getElementById("tz-input");
   const companySearchSelect = document.getElementById("company-search-select");
+  const agentSearchSelect = document.getElementById("agent-search-select");
   const productSearchSelect = document.getElementById("product-search-select");
   const productMonthSelect = document.getElementById("product-month-select");
   const searchLabel = document.getElementById("search-label");
@@ -248,6 +250,12 @@ Line: ${e.lineno}:${e.colno}</div>`
   }
   populateCompanySearchSelect();
 
+  function populateAgentSearchSelect() {
+    agentSearchSelect.innerHTML =
+      `<option value="">בחר סוכן…</option>` + AGENT_OPTIONS.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
+  }
+  populateAgentSearchSelect();
+
   function populateProductSearchSelect() {
     const config = PRODUCT_CONFIG[state.sheetType] || { options: [] };
     let html = `<option value="">בחר מוצר…</option>`;
@@ -277,11 +285,12 @@ Line: ${e.lineno}:${e.colno}</div>`
   function showSearchWidget(kind) {
     tzInput.hidden = kind !== "text";
     companySearchSelect.hidden = kind !== "company";
+    agentSearchSelect.hidden = kind !== "agent";
     productSearchSelect.hidden = kind !== "product";
-    productMonthSelect.hidden = kind !== "product" && kind !== "company";
+    productMonthSelect.hidden = kind !== "product" && kind !== "company" && kind !== "agent";
     // search by product requires a month; search by company: the month is optional
     if (productMonthSelect.options.length) {
-      productMonthSelect.options[0].textContent = kind === "company" ? "כל החודשים" : "בחר חודש…";
+      productMonthSelect.options[0].textContent = kind === "company" || kind === "agent" ? "כל החודשים" : "בחר חודש…";
     }
   }
 
@@ -293,7 +302,11 @@ Line: ${e.lineno}:${e.colno}</div>`
     state.searchBy = btn.dataset.value;
     const cfg = SEARCH_LABELS[state.searchBy];
     searchLabel.textContent = cfg.label;
-    if (state.searchBy === "company") {
+    if (state.searchBy === "agent") {
+      showSearchWidget("agent");
+      agentSearchSelect.value = "";
+      productMonthSelect.value = "";
+    } else if (state.searchBy === "company") {
       showSearchWidget("company");
       companySearchSelect.value = "";
       productMonthSelect.value = "";
@@ -339,7 +352,9 @@ Line: ${e.lineno}:${e.colno}</div>`
 
   async function runSearch(mode) {
     let query;
-    if (state.searchBy === "company") {
+    if (state.searchBy === "agent") {
+      query = agentSearchSelect.value.trim();
+    } else if (state.searchBy === "company") {
       query = companySearchSelect.value.trim();
     } else if (state.searchBy === "product") {
       query = productSearchSelect.value.trim();
@@ -358,7 +373,7 @@ Line: ${e.lineno}:${e.colno}</div>`
         showToast("יש לבחור גם חודש", true);
         return;
       }
-    } else if (state.searchBy === "company") {
+    } else if (state.searchBy === "company" || state.searchBy === "agent") {
       month = productMonthSelect.value.trim(); // optional
     }
     state.mode = mode;
