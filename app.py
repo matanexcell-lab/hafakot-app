@@ -26,6 +26,7 @@ ID_COLUMN_INDEX = 1  # column B, zero-based
 # Header names used for smart behaviors (status auto-log, transfer flow, previews)
 H_CLIENT_NAME = "שם לקוח"
 H_COMPANY = "חברה"
+H_AGENT = "סוכן מטפל"
 H_TRANSFER_COMPANY = "חברה מעבירה"
 H_PRODUCT = "סוג ההצעה / מוצר"
 H_STATUS = "סטטוס הפקה"
@@ -1284,6 +1285,15 @@ def api_search():
         idx = headers.index(H_COMPANY)
         q = query.lower()
         matched = [r for r in rows if r["values"] and q in r["values"][idx].lower()]
+    elif search_by == "agent":
+        norm_h = [re.sub(r"\s+", " ", h or "").strip() for h in headers]
+        if H_AGENT not in norm_h:
+            return jsonify({"error": f"לא נמצאה עמודה בשם '{H_AGENT}'"}), 500
+        idx = norm_h.index(H_AGENT)
+        q = re.sub(r"\s+", " ", query).strip()
+        # exact name: "מתן" must not also return "מתן אביה" / "מתן יוסי"
+        matched = [r for r in rows if r["values"] and len(r["values"]) > idx
+                   and re.sub(r"\s+", " ", r["values"][idx]).strip() == q]
     elif search_by == "name":
         if H_CLIENT_NAME not in headers:
             return jsonify({"error": f"לא נמצאה עמודה בשם '{H_CLIENT_NAME}'"}), 500
@@ -1312,7 +1322,7 @@ def api_search():
             if q and len(r["values"]) > ID_COLUMN_INDEX and norm_id(r["values"][ID_COLUMN_INDEX]) == q
         ] if q else []
 
-    if search_by in ("product", "company"):
+    if search_by in ("product", "company", "agent"):
         month = (data.get("month") or "").strip()
         if month:
             # pension: one date column; detail ("פרט"): sent-to-insurer date or production date
