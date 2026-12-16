@@ -77,6 +77,8 @@ Line: ${e.lineno}:${e.colno}</div>`
       other: true,
     },
   };
+  const H_AGENT = "סוכן מטפל";
+  const AGENT_OPTIONS = ["מתן אביה", "מתן", "מתן יוסי"];
   const H_DATE = "תאריך";
   const H_DATE_SENT_TO_INSURER = "תאריך שנשלח לחברת הביטוח";
   const OTHER_VALUE = "__other__";
@@ -556,6 +558,10 @@ Line: ${e.lineno}:${e.colno}</div>`
         renderProductField(header, row, i);
         return;
       }
+      if ((header || "").trim() === H_AGENT) {
+        renderAgentField(header, row, i);
+        return;
+      }
 
       const field = document.createElement("div");
       field.className = "modal-field";
@@ -928,6 +934,7 @@ Line: ${e.lineno}:${e.colno}</div>`
       if (i === companyIdx) { renderCompanyField(header, blankRow, i); return; }
       if (i === transferCompanyIdx) { renderTransferCompanyField(header, blankRow, i); return; }
       if (i === productIdx) { renderProductField(header, blankRow, i); return; }
+      if ((header || "").trim() === H_AGENT) { renderAgentField(header, blankRow, i); return; }
 
       const field = document.createElement("div");
       field.className = "modal-field";
@@ -1059,6 +1066,32 @@ Line: ${e.lineno}:${e.colno}</div>`
       } catch (e) { showToast(e.message || "ההסרה נכשלה", true); }
     });
 
+    modalBody.appendChild(field);
+  }
+
+  // "סוכן מטפל": fixed list (a value already in the sheet that is not in the list is kept as an extra option)
+  function renderAgentField(header, row, i) {
+    const field = document.createElement("div");
+    field.className = "modal-field";
+    const label = document.createElement("label");
+    label.textContent = header;
+    field.appendChild(label);
+
+    const current = (row.values[i] || "").trim();
+    const opts = AGENT_OPTIONS.slice();
+    if (current && !opts.includes(current)) opts.push(current);
+    const select = document.createElement("select");
+    select.dataset.colIndex = i;
+    select.style.width = "100%";
+    select.style.padding = "10px 12px";
+    select.style.borderRadius = "8px";
+    select.style.border = "1.5px solid var(--line)";
+    select.style.background = "var(--paper)";
+    select.style.fontFamily = "inherit";
+    select.style.fontSize = "14px";
+    select.innerHTML = (current ? "" : `<option value="">בחר סוכן…</option>`) +
+      opts.map((o) => `<option value="${esc(o)}"${o === current ? " selected" : ""}>${esc(o)}</option>`).join("");
+    field.appendChild(select);
     modalBody.appendChild(field);
   }
 
