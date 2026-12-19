@@ -1603,7 +1603,7 @@ def explain_gap(sheet_type, month, product_scope, company=""):
         out.append({
             "key": key, "text": texts[key], "count": len(items),
             "amount": round(sum(x["delta"] for x in items), 2),
-            "rows": items[:6], "more": max(0, len(items) - 6),
+            "rows": items, "more": 0,
         })
     out.sort(key=lambda b: abs(b["amount"]), reverse=True)
     gap = act_total - exp_total
