@@ -273,13 +273,17 @@ Line: ${e.lineno}:${e.colno}</div>`
   function populateProductMonthSelect() {
     const now = new Date();
     let html = `<option value="">בחר חודש…</option>`;
-    // from the current month back to January 2023 (the oldest production in the sheet)
+    // whole years first, then single months — from the current month back to January 2023
+    html += `<optgroup label="שנים">`;
+    for (let y = now.getFullYear(); y >= 2023; y--) html += `<option value="year:${y}">שנת ${y} (כל החודשים)</option>`;
+    html += `</optgroup><optgroup label="חודשים">`;
     const monthsBack = (now.getFullYear() - 2023) * 12 + now.getMonth();
     for (let i = 0; i <= monthsBack; i++) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       html += `<option value="${key}">${formatMonthKey(key)}</option>`;
     }
+    html += `</optgroup>`;
     productMonthSelect.innerHTML = html;
   }
   populateProductMonthSelect();
@@ -408,6 +412,36 @@ Line: ${e.lineno}:${e.colno}</div>`
     }
   }
 
+  // ---------- ייצוא התוצאות המוצגות לאקסל ----------
+  const NUMERIC_HEADER_RE = /ניוד|פרמיה|סכום|צפי|בפועל/;
+  function exportResultsToExcel() {
+    const rows = state.shownRows || state.rows || [];
+    if (!rows.length) { showToast("אין שורות לייצוא", true); return; }
+    if (typeof XLSX === "undefined") { showToast("ספריית האקסל לא נטענה – רענן את הדף", true); return; }
+    const headers = state.headers.map((h, i) => (h || "").replace(/\s+/g, " ").trim() || `עמודה ${i + 1}`);
+    const aoa = [["שורה בגיליון", ...headers]];
+    rows.forEach((r) => {
+      aoa.push([r.row_number, ...headers.map((h, i) => {
+        const v = (r.values[i] || "").toString().trim();
+        if (NUMERIC_HEADER_RE.test(h) && /^-?\d[\d,]*(\.\d+)?$/.test(v)) return Number(v.replace(/,/g, ""));
+        return v;
+      })]);
+    });
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = aoa[0].map((_, c) => ({ wch: Math.min(40, Math.max(10, ...aoa.map((row) => String(row[c] == null ? "" : row[c]).length + 2))) }));
+    const wb = XLSX.utils.book_new();
+    wb.Workbook = { Views: [{ RTL: true }] };
+    XLSX.utils.book_append_sheet(wb, ws, state.sheetType === "detail" ? "פרט" : "פנסיוני");
+    const what = (state.searchBy === "company" ? companySearchSelect.value
+      : state.searchBy === "agent" ? agentSearchSelect.value
+      : state.searchBy === "product" ? productSearchSelect.value : "") || "תוצאות";
+    const month = (state.searchBy === "tz" || state.searchBy === "name") ? "" : productMonthSelect.value.replace("year:", "שנת-");
+    const name = ["הפקות", /^__/.test(what) ? "כל המוצרים" : what, month].filter(Boolean).join("_")
+      .replace(/[\\/:*?"<>|]/g, "-") + ".xlsx";
+    XLSX.writeFile(wb, name);
+  }
+  document.getElementById("btn-export-xlsx").addEventListener("click", exportResultsToExcel);
+
   function renderResults() {
     const { headers, mode } = state;
     let rows = state.rows;
@@ -435,6 +469,7 @@ Line: ${e.lineno}:${e.colno}</div>`
       });
     }
 
+    state.shownRows = rows;
     emptyState.hidden = true;
     resultsPanel.hidden = false;
     resultsTitle.textContent = mode === "update" ? "שורות לעדכון" : "כל השורות";
