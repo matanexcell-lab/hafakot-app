@@ -273,7 +273,9 @@ Line: ${e.lineno}:${e.colno}</div>`
   function populateProductMonthSelect() {
     const now = new Date();
     let html = `<option value="">בחר חודש…</option>`;
-    for (let i = 0; i < 24; i++) {
+    // from the current month back to January 2023 (the oldest production in the sheet)
+    const monthsBack = (now.getFullYear() - 2023) * 12 + now.getMonth();
+    for (let i = 0; i <= monthsBack; i++) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       html += `<option value="${key}">${formatMonthKey(key)}</option>`;
