@@ -372,6 +372,15 @@ def detail_actual_month(vals, actual_idx, date_idx_actual, date_idx_expected, la
     return (parse_month_key(at(date_idx_expected)) or parse_month_key(at(last_update_idx))), True
 
 
+def month_matches(month_key, wanted):
+    """wanted: 'YYYY-MM' (one month) or 'year:YYYY' (a whole year)."""
+    if not month_key:
+        return False
+    if wanted.startswith("year:"):
+        return month_key.startswith(wanted[5:] + "-")
+    return month_key == wanted
+
+
 def build_report(sheet_type="pension"):
     """Aggregates, by month (from the 'תאריך' column) and product, the SUM of the
     numeric values (not a row count).
@@ -1333,7 +1342,7 @@ def api_search():
             matched = [
                 r for r in matched
                 if r["values"] and any(
-                    i < len(r["values"]) and parse_month_key(r["values"][i]) == month for i in date_idxs
+                    i < len(r["values"]) and month_matches(parse_month_key(r["values"][i]), month) for i in date_idxs
                 )
             ]
 
