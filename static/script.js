@@ -440,7 +440,8 @@ Line: ${e.lineno}:${e.colno}</div>`
       .replace(/[\\/:*?"<>|]/g, "-") + ".xlsx";
     XLSX.writeFile(wb, name);
   }
-  document.getElementById("btn-export-xlsx").addEventListener("click", exportResultsToExcel);
+  const btnExportXlsx = document.getElementById("btn-export-xlsx");
+  if (btnExportXlsx) btnExportXlsx.addEventListener("click", exportResultsToExcel);
 
   function renderResults() {
     const { headers, mode } = state;
