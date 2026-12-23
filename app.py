@@ -867,7 +867,12 @@ def plan_daily_updates(company_key, report_rows, headers, sheet_rows, pilot_ids=
         # a "with transfer" row whose account is not in the report, but the report has the JOIN (opened fund)
         # for the same product: the join status applies (the transfer itself is not in the report yet)
         join_fallback = []
-        if fund and not exact_reps and not loose_reps and product_is_known(site_prod):
+        has_other_transfer = any(
+            norm_acc(x.get("acc", "")) and norm_product(x.get("product", "")) in (site_prod, "")
+            for x in by_id.get(rid, []))
+        # if the report already holds a transfer for this client+product under ANOTHER account number, the
+        # row's own transfer fund is simply not in the report: write nothing (a "fund opened" would be a guess)
+        if fund and not exact_reps and not loose_reps and not has_other_transfer and product_is_known(site_prod):
             join_fallback = [rep for rep in by_id.get(rid, [])
                              if (_is_join_rep(rep) or (not re.search(r"\d", rep.get("acc", "") or "")
                                                        and (rep.get("join_status") or "").strip()))
